@@ -1,0 +1,757 @@
+﻿<!DOCTYPE html>
+<html lang="ko" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKT Roaming Insight Explorer</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        skt: {
+                            red: '#E60000',
+                            orange: '#FF5A00',
+                            dark: '#121212',
+                            card: '#1E1E1E'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Pretendard', 'Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #0f0f13;
+            background-image:
+                radial-gradient(at 0% 0%, hsla(253, 16%, 7%, 1) 0, transparent 50%),
+                radial-gradient(at 50% 0%, hsla(225, 39%, 30%, 1) 0, transparent 50%),
+                radial-gradient(at 100% 0%, hsla(339, 49%, 30%, 1) 0, transparent 50%);
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+        }
+
+        .glass-panel {
+            background: rgba(30, 30, 40, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-card:hover {
+            background: rgba(255, 255, 255, 0.08);
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            border-color: rgba(255, 90, 0, 0.3);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #FF5A00 0%, #FF005E 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Markdown Styles for Analysis Result */
+        .markdown-body h1,
+        .markdown-body h2,
+        .markdown-body h3 {
+            margin-top: 1.5em;
+            margin-bottom: 0.5em;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .markdown-body ul {
+            list-style-type: disc;
+            padding-left: 1.5em;
+            margin-bottom: 1em;
+            color: #d1d5db;
+        }
+
+        .markdown-body p {
+            margin-bottom: 1em;
+            line-height: 1.7;
+            color: #e5e7eb;
+        }
+
+        .markdown-body strong {
+            color: #FF5A00;
+        }
+    </style>
+</head>
+
+<body class="antialiased selection:bg-red-500 selection:text-white">
+
+    <!-- Top Navigation -->
+    <nav class="fixed top-0 w-full z-40 glass-panel border-b-0 border-b-white/5">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div
+                        class="w-8 h-8 rounded bg-gradient-to-br from-red-600 to-orange-500 flex items-center justify-center font-bold text-white">
+                        T</div>
+                    <span class="font-bold text-xl tracking-tight">Roaming Insight <span
+                            class="text-xs font-normal text-gray-400 ml-1">v2.0 (Agentic)</span></span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button onclick="toggleConfig()"
+                        class="text-gray-400 hover:text-white transition p-2 rounded-full hover:bg-white/5">
+                        <i class="fas fa-cog"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-24 pb-12 px-4 max-w-7xl mx-auto">
+
+        <!-- Hero Section -->
+        <div class="text-center mb-16 relative">
+            <div
+                class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-red-600/20 rounded-full blur-[100px] -z-10">
+            </div>
+            <h1 class="text-5xl md:text-6xl font-extrabold mb-6 tracking-tight">
+                Market <span class="gradient-text">Intelligence</span>
+            </h1>
+            <p class="text-xl text-gray-400 max-w-2xl mx-auto font-light">
+                유튜브 댓글 기반 <strong class="text-white">SKT 로밍 서비스</strong> 시장 인사이트 분석 도구
+            </p>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="max-w-3xl mx-auto mb-16 relative group">
+            <div
+                class="absolute -inset-1 bg-gradient-to-r from-red-600 to-purple-600 rounded-full blur opacity-25 group-hover:opacity-50 transition duration-500">
+            </div>
+            <div
+                class="relative flex items-center bg-[#1E1E24] rounded-full p-2 pr-2 border border-white/10 shadow-2xl">
+                <div class="flex-1 flex items-center pl-6">
+                    <i class="fas fa-search text-gray-400 text-lg mr-4"></i>
+                    <input type="text" id="searchInput"
+                        class="w-full bg-transparent text-lg text-white placeholder-gray-500 focus:outline-none h-12"
+                        placeholder="검색어 입력 (예: 일본 로밍, 베트남 유심, SKT baro)" autocomplete="off">
+                </div>
+                <button onclick="handleSearch()"
+                    class="bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 text-white px-8 h-12 rounded-full font-bold shadow-lg transform active:scale-95 transition-all duration-200">
+                    분석 시작
+                </button>
+            </div>
+        </div>
+
+        <!-- Config Panel -->
+        <div id="configPanel"
+            class="hidden mb-12 glass-panel p-8 rounded-2xl max-w-3xl mx-auto border border-red-500/20">
+            <h2 class="text-xl font-bold mb-6 flex items-center gap-3">
+                <i class="fas fa-sliders-h text-red-500"></i> 환경 설정
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="space-y-2">
+                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">YouTube Data API
+                        Key</label>
+                    <input type="password" id="youtubeApiKey" value=""
+                        class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">A15T API Key</label>
+                    <input type="password" id="a15tApiKey" value=""
+                        placeholder="선택 사항: 서버 환경변수 미설정 시 필요"
+                        class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Analysis Model</label>
+                    <div class="relative">
+                        <select id="modelSelect"
+                            class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none appearance-none cursor-pointer">
+                            <option value="openai/gpt-3.5-turbo">gpt-3.5-turbo</option>
+                            <option value="openai/gpt-3.5-turbo-0125">gpt-3.5-turbo-0125</option>
+                            <option value="openai/gpt-3.5-turbo-1106">gpt-3.5-turbo-1106</option>
+                            <option value="openai/gpt-4">gpt-4</option>
+                            <option value="openai/gpt-4-turbo-2024-04-09">gpt-4-turbo-2024-04-09</option>
+                            <option value="openai/gpt-4o-2024-08-06">gpt-4o-2024-08-06</option>
+                            <option value="openai/gpt-4o-2024-11-20">gpt-4o-2024-11-20</option>
+                            <option value="openai/gpt-4o-mini-2024-07-18" selected>gpt-4o-mini-2024-07-18 (Default)
+                            </option>
+                            <option value="openai/gpt-5-2025-08-07">gpt-5-2025-08-07</option>
+                            <option value="openai/gpt-5-chat-latest">gpt-5-chat-latest</option>
+                        </select>
+                        <div
+                            class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-400">
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <p class="text-xs text-gray-600 mt-4 text-center">* 공개 배포용 기준으로 API Key는 저장되지 않으며 현재 브라우저 세션에서만 사용됩니다.</p>
+        </div>
+
+        <!-- Loader -->
+        <div id="loader" class="hidden flex flex-col items-center justify-center py-20">
+            <div class="relative w-20 h-20">
+                <div class="absolute inset-0 rounded-full border-t-2 border-r-2 border-red-500 animate-spin"></div>
+                <div class="absolute inset-3 rounded-full border-t-2 border-l-2 border-orange-500 animate-spin"
+                    style="animation-direction: reverse;"></div>
+            </div>
+            <p class="mt-6 text-gray-400 font-light tracking-widest animate-pulse">DATA ANALYZING...</p>
+        </div>
+
+        <!-- Results Grid -->
+        <div id="resultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Cards injected by JS -->
+        </div>
+
+    </main>
+
+    <!-- Analysis Modal -->
+    <div id="aiModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-black/80 backdrop-blur-sm" onclick="closeModal()"></div>
+        <div
+            class="relative bg-[#1A1A1F] w-full max-w-4xl max-h-[90vh] rounded-3xl shadow-2xl border border-white/10 flex flex-col overflow-hidden animate-[fadeIn_0.3s_ease-out]">
+
+            <!-- Modal Header -->
+            <div
+                class="px-8 py-6 border-b border-white/5 flex justify-between items-center bg-gradient-to-r from-red-900/20 to-transparent">
+                <h3 class="text-2xl font-bold flex items-center gap-3">
+                    <i class="fas fa-brain text-red-500"></i>
+                    <span class="bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">Strategic
+                        Insight</span>
+                </h3>
+                <button onclick="closeModal()"
+                    class="text-gray-400 hover:text-white transition w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10">
+                    <i class="fas fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div id="modalContent" class="flex-1 overflow-y-auto p-8 custom-scrollbar text-gray-300">
+                <!-- Content injected here -->
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-white/5 bg-[#121215] flex justify-end">
+                <button onclick="closeModal()"
+                    class="px-6 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 transition">
+                    ?リ린
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toastContainer" class="fixed bottom-8 right-8 z-[100] flex flex-col gap-3 pointer-events-none"></div>
+
+    <script>
+        // CONFIGURATION
+        const CONFIG = {
+            YOUTUBE_API_BASE: 'https://www.googleapis.com/youtube/v3',
+            A15T_API_BASE: 'https://api.platform.a15t.com/v1',
+            MODEL: 'openai/gpt-4o-mini-2024-07-18', // Cost-effective premium model
+            VIDEO_LIMIT: 12
+        };
+
+        let youtubeApiKey = '';
+        let a15tApiKey = '';
+        let currentVideos = [];
+
+        // --- Core Functions ---
+
+        async function handleSearch() {
+            const keyword = document.getElementById('searchInput').value.trim();
+            if (!keyword) return showToast('검색어를 입력해 주세요.', 'warning');
+
+            youtubeApiKey = document.getElementById('youtubeApiKey').value.trim();
+            if (!youtubeApiKey) {
+                toggleConfig();
+                return showToast('YouTube API Key가 필요합니다.', 'error');
+            }
+
+            a15tApiKey = document.getElementById('a15tApiKey').value.trim();
+
+            showLoader(true);
+            const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = '';
+
+            try {
+                // 1. Search Videos
+                const searchData = await fetchYouTubeSearch(keyword);
+                if (!searchData.items?.length) throw new Error('검색 결과가 없습니다.');
+
+                const videoIds = searchData.items.map(i => i.id.videoId).join(',');
+                const channelIds = [...new Set(searchData.items.map(i => i.snippet.channelId))].join(',');
+
+                // 2. Fetch Details
+                const [videoDetails, channelDetails] = await Promise.all([
+                    fetchVideoDetails(videoIds),
+                    fetchChannelDetails(channelIds)
+                ]);
+
+                // 3. Map Data
+                const channelMap = {};
+                channelDetails.items?.forEach(c => channelMap[c.id] = parseInt(c.statistics.subscriberCount || 0));
+
+                const videos = videoDetails.items.map(v => {
+                    const stats = v.statistics;
+                    const subs = channelMap[v.snippet.channelId] || 1;
+                    const views = parseInt(stats.viewCount || 0);
+
+                    // Channel-relative reach rate, not a quality score.
+                    const reachRate = subs > 0 ? (views / subs) * 100 : 0;
+
+                    return {
+                        id: v.id,
+                        title: v.snippet.title,
+                        thumbnail: v.snippet.thumbnails.high.url || v.snippet.thumbnails.medium.url,
+                        channel: v.snippet.channelTitle,
+                        publishedAt: new Date(v.snippet.publishedAt).toLocaleDateString(),
+                        views,
+                        subs,
+                        comments: parseInt(stats.commentCount || 0),
+                        reachRate
+                    };
+                });
+
+                // 4. Sort & Render
+                videos.sort((a, b) => b.reachRate - a.reachRate);
+                currentVideos = videos;
+                renderCards(videos);
+
+            } catch (e) {
+                console.error(e);
+                showToast(e.message, 'error');
+            } finally {
+                showLoader(false);
+            }
+        }
+
+        async function openAnalysis(videoId) {
+            const video = currentVideos.find(v => v.id === videoId);
+            if (!video) return;
+
+            const modal = document.getElementById('aiModal');
+            const content = document.getElementById('modalContent');
+            modal.classList.remove('hidden');
+
+            content.innerHTML = `
+                <div class="flex flex-col items-center justify-center h-64">
+                    <div class="animate-spin rounded-full h-12 w-12 border-4 border-red-500 border-t-transparent mb-4"></div>
+                    <p class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-500">
+                        Strategic Insight를 생성하고 있습니다...
+                    </p>
+                    <p class="text-sm text-gray-500 mt-2">댓글을 수집하고 대표 의견을 추리는 중입니다.</p>
+                </div>
+            `;
+
+            try {
+                const comments = await fetchComments(videoId);
+                const commentsText = comments.length > 0
+                    ? comments.map((comment, index) => `${index + 1}. ${comment}`).join("\n")
+                    : '(댓글 없음)';
+
+                const prompt = `
+# Role: Strategic Consultant for Telecom Market Analysis
+You are a cold, critical strategic consultant analyzing the "SKT Roaming" market reality.
+Your goal is to dissect the market threat (e.g., eSIM, Pocket WiFi) and provide sharp, actionable strategies for the SKT Roaming Team.
+
+# Subject Video
+- Title: ${video.title}
+- Channel: ${video.channel}
+- Stats: ${formatNumber(video.views)} views, ${formatNumber(video.subs)} subscribers
+
+# User Comments Data
+${commentsText.slice(0, 3000)}
+
+# Analysis Principles
+1. Clearly separate roaming and substitutes such as eSIM.
+2. Focus on why customers leave, hesitate, or stay.
+3. Infer root causes such as price resistance, setup friction, speed, trust, and data limits.
+4. Propose strategies competitors cannot easily copy.
+5. Identify what to stop and what to start.
+
+# Representative Comment Rules
+1. Choose up to 3 comments that best represent repeated themes in the full comment set.
+2. Use original comment excerpts from the input, not rewritten summaries.
+3. Exclude spam, ultra-short reactions, duplicate meaning, and comments without business meaning.
+4. Add one short Korean explanation of why each selected comment is representative.
+
+# Output Rules
+Return PURE JSON only. No Markdown.
+All values in the JSON object must be written in Korean, except STOP/START labels.
+
+# JSON Structure Mapping
+{
+  "summary": {
+    "text": "댓글 전반에서 드러난 핵심 인식과 이탈 또는 선호 이유 요약",
+    "keywords": ["키워드1", "키워드2", "키워드3"],
+    "sentiment": "Negative"
+  },
+  "comparison": {
+    "roaming_advantage": "댓글 기준 로밍이 선택되는 핵심 가치 1가지",
+    "esim_painpoint": "댓글 기준 고객이 eSIM 등 대체재로 이동하는 주요 이유"
+  },
+  "insight": {
+    "strength": "대체재가 쉽게 복제하기 어려운 로밍의 실질 강점",
+    "marketing_copy": "고객이 바로 이해할 수 있는 마케팅 문구"
+  },
+  "strategy": [
+    { "category": "STOP", "action": "즉시 개선 또는 중단해야 할 결함" },
+    { "category": "START", "action": "공격적으로 강화해야 할 메시지 또는 실행" }
+  ],
+  "representative_comments": [
+    {
+      "comment": "여러 댓글을 대표하는 실제 댓글 원문",
+      "reason": "왜 이 댓글이 반복되는 의견을 대표하는지 한 줄 설명"
+    }
+  ],
+  "mission": "담당팀이 바로 실행할 한 줄 핵심 과제"
+}
+                `;
+
+                let resultText = await callA15tAPI(prompt);
+                resultText = resultText.replace(/```json/g, '').replace(/```/g, '').trim();
+
+                const analysisResult = normalizeAnalysisResult(JSON.parse(resultText));
+
+                content.innerHTML = `
+                    <div class="mb-8 p-6 rounded-2xl bg-white/5 border border-white/10">
+                        <h2 class="text-xl font-bold text-white mb-2">${escapeHtml(video.title)}</h2>
+                        <div class="flex gap-4 text-sm text-gray-400 flex-wrap">
+                            <span><i class="fas fa-eye mr-1"></i> ${formatNumber(video.views)}</span>
+                            <span><i class="fas fa-comment mr-1"></i> ${formatNumber(video.comments)}</span>
+                            <span title="조회수 ÷ 구독자수 × 100"><i class="fas fa-bullseye mr-1"></i> 조회 도달률 ${video.reachRate.toFixed(1)}%</span>
+                        </div>
+                    </div>
+                    <div class="space-y-6">
+                        ${renderAnalysisUI(analysisResult)}
+                    </div>
+                `;
+
+            } catch (e) {
+                console.error(e);
+                content.innerHTML = `
+                    <div class="text-center py-12">
+                        <i class="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
+                        <p class="text-xl font-bold text-white">분석 실패</p>
+                        <p class="text-gray-400 mt-2">${escapeHtml(e.message)}</p>
+                        <pre class="mt-4 text-xs text-left bg-black/50 p-4 rounded overflow-auto h-32">${escapeHtml(e.stack || '')}</pre>
+                    </div>
+                `;
+            }
+        }
+
+        // --- Low Level APIs ---
+
+        // ... (API functions remain unchanged)
+        async function fetchYouTubeSearch(q) {
+            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/search?part=snippet&q=${encodeURIComponent(q)}&type=video&maxResults=${CONFIG.VIDEO_LIMIT}&order=relevance&key=${youtubeApiKey}`);
+            if (!res.ok) throw new Error('YouTube Search Failed');
+            return await res.json();
+        }
+
+        async function fetchVideoDetails(ids) {
+            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/videos?part=snippet,statistics&id=${ids}&key=${youtubeApiKey}`);
+            return await res.json();
+        }
+
+        async function fetchChannelDetails(ids) {
+            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/channels?part=statistics&id=${ids}&key=${youtubeApiKey}`);
+            return await res.json();
+        }
+
+        async function fetchComments(videoId) {
+            try {
+                const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/commentThreads?part=snippet&videoId=${videoId}&maxResults=40&order=relevance&key=${youtubeApiKey}`);
+                if (!res.ok) return [];
+                const data = await res.json();
+                return (data.items || [])
+                    .map(i => i.snippet.topLevelComment.snippet.textOriginal || i.snippet.topLevelComment.snippet.textDisplay || '')
+                    .map(stripHtml)
+                    .map(text => text.replace(/\s+/g, ' ').trim())
+                    .filter(text => text.length >= 8);
+            } catch {
+                return [];
+            }
+        }
+
+        async function callA15tAPI(userPrompt) {
+            const url = `/api/proxy/analyze`;
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    apiKey: a15tApiKey,
+                    model: document.getElementById('modelSelect') ? document.getElementById('modelSelect').value : CONFIG.MODEL,
+                    messages: [
+                        { role: "system", content: "You are a professional Data Analyst. You output strictly valid JSON." },
+                        { role: "user", content: userPrompt }
+                    ],
+                    temperature: 0.7
+                })
+            });
+
+            if (!response.ok) {
+                const err = await response.json();
+                throw new Error(err.error?.message || `API Error: ${response.status}`);
+            }
+
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        // --- Utils & UI ---
+
+        function renderCards(videos) {
+            const grid = document.getElementById('resultsGrid');
+            videos.forEach(v => {
+                const el = document.createElement('div');
+                el.className = 'glass-card rounded-xl overflow-hidden group cursor-pointer';
+                el.onclick = () => openAnalysis(v.id);
+                el.innerHTML = `
+                    <div class="relative overflow-hidden aspect-video">
+                        <img src="${v.thumbnail}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-60"></div>
+                        <div class="absolute bottom-2 right-2 text-xs font-bold bg-black/60 px-2 py-1 rounded text-white backdrop-blur-sm">
+                            ${formatNumber(v.views)} Views
+                        </div>
+                        ${v.reachRate >= 200 ? '<div class="absolute top-2 left-2 bg-red-600 text-white text-xs font-bold px-2 py-1 rounded shadow-lg animate-pulse">HOT</div>' : ''}
+                    </div>
+                    <div class="p-5">
+                        <h3 class="font-bold text-gray-100 text-lg mb-2 leading-tight line-clamp-2 group-hover:text-red-400 transition">${escapeHtml(v.title)}</h3>
+                        <p class="text-sm text-gray-400 mb-4 flex items-center gap-2">
+                            <span class="truncate max-w-[150px]">${escapeHtml(v.channel)}</span>
+                            <span class="w-1 h-1 rounded-full bg-gray-500"></span>
+                            <span>${v.publishedAt}</span>
+                        </p>
+                        <div class="flex items-center justify-between border-t border-white/5 pt-4">
+                            <div class="flex items-center gap-3 text-sm text-gray-400">
+                                <span><i class="far fa-comment-dots"></i> ${formatNumber(v.comments)}</span>
+                                <span class="${v.reachRate > 100 ? 'text-green-400' : 'text-gray-500'} font-medium" title="조회수 ÷ 구독자수 × 100">조회 도달률 ${v.reachRate.toFixed(1)}%</span>
+                            </div>
+                            <button class="bg-white/10 hover:bg-red-600 hover:text-white text-gray-300 w-8 h-8 rounded-full flex items-center justify-center transition">
+                                <i class="fas fa-arrow-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(el);
+            });
+        }
+
+        function toggleConfig() {
+            document.getElementById('configPanel').classList.toggle('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('aiModal').classList.add('hidden');
+        }
+
+        function showLoader(show) {
+            document.getElementById('loader').classList.toggle('hidden', !show);
+        }
+
+        function stripHtml(value) {
+            const el = document.createElement('div');
+            el.innerHTML = value;
+            return el.textContent || el.innerText || '';
+        }
+
+        function escapeHtml(value) {
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function normalizeAnalysisResult(data) {
+            const representativeComments = Array.isArray(data.representative_comments)
+                ? data.representative_comments
+                    .map(item => ({
+                        comment: typeof item?.comment === 'string' ? item.comment.trim() : '',
+                        reason: typeof item?.reason === 'string' ? item.reason.trim() : ''
+                    }))
+                    .filter(item => item.comment)
+                    .slice(0, 3)
+                : [];
+
+            return {
+                summary: {
+                    text: data.summary?.text || '댓글 기반 요약을 생성하지 못했습니다.',
+                    keywords: Array.isArray(data.summary?.keywords) ? data.summary.keywords.slice(0, 5) : [],
+                    sentiment: data.summary?.sentiment || 'Neutral'
+                },
+                comparison: {
+                    roaming_advantage: data.comparison?.roaming_advantage || '대표 장점을 찾지 못했습니다.',
+                    esim_painpoint: data.comparison?.esim_painpoint || '대체재 이동 이유를 찾지 못했습니다.'
+                },
+                insight: {
+                    strength: data.insight?.strength || '핵심 강점을 찾지 못했습니다.',
+                    marketing_copy: data.insight?.marketing_copy || '추천 문구를 생성하지 못했습니다.'
+                },
+                strategy: Array.isArray(data.strategy) ? data.strategy : [],
+                representative_comments: representativeComments,
+                mission: data.mission || '핵심 과제를 생성하지 못했습니다.'
+            };
+        }
+
+        function formatNumber(num) {
+            return num >= 10000 ? (num / 10000).toFixed(1) + '만' : num.toLocaleString();
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = `p-4 rounded-lg shadow-lg text-white text-sm font-medium flex items-center gap-3 backdrop-blur-md animate-[slideUp_0.3s_ease-out] pointer-events-auto ${type === 'error' ? 'bg-red-500/90' : type === 'warning' ? 'bg-yellow-600/90' : 'bg-gray-800/90'}`;
+            el.innerHTML = `<i class="fas fa-${type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'triangle-exclamation' : 'info-circle'}"></i> ${escapeHtml(msg)}`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3000);
+        }
+
+        function renderAnalysisUI(data) {
+            const sentiment = String(data.summary.sentiment || '').toLowerCase();
+            const sentimentColor = sentiment.includes('positive')
+                ? 'text-green-400 border-green-400/30 bg-green-400/10'
+                : sentiment.includes('negative')
+                    ? 'text-red-400 border-red-400/30 bg-red-400/10'
+                    : 'text-yellow-400 border-yellow-400/30 bg-yellow-400/10';
+
+            const keywordHtml = data.summary.keywords.length > 0
+                ? data.summary.keywords.map(keyword => `<span class="bg-white/10 px-3 py-1 rounded text-sm text-gray-300">#${escapeHtml(keyword)}</span>`).join('')
+                : '<span class="text-sm text-gray-500">추출된 키워드가 없습니다.</span>';
+
+            const strategyHtml = data.strategy.length > 0
+                ? data.strategy.map(item => `
+                    <li class="flex items-start gap-3 p-3 rounded-lg bg-white/5 hover:bg-white/10 transition">
+                        <span class="bg-purple-500/20 text-purple-300 px-2 py-1 rounded text-xs font-bold whitespace-nowrap mt-0.5">${escapeHtml(item.category || 'NOTE')}</span>
+                        <span class="text-gray-300">${escapeHtml(item.action || '')}</span>
+                    </li>
+                `).join('')
+                : '<li class="p-3 rounded-lg bg-white/5 text-gray-400">전략 제안을 생성하지 못했습니다.</li>';
+
+            const representativeCommentHtml = data.representative_comments.length > 0
+                ? data.representative_comments.map(item => `
+                    <div class="rounded-xl border border-white/10 bg-white/5 p-4">
+                        <p class="text-gray-100 leading-relaxed">"${escapeHtml(item.comment)}"</p>
+                        <p class="mt-2 text-sm text-cyan-200">${escapeHtml(item.reason || '반복적으로 등장하는 의견을 대표하는 댓글입니다.')}</p>
+                    </div>
+                `).join('')
+                : `
+                    <div class="rounded-xl border border-dashed border-white/10 bg-white/5 p-4 text-sm text-gray-400">
+                        대표 댓글을 추출할 만큼 의미 있는 댓글 데이터가 부족합니다.
+                    </div>
+                `;
+
+            return `
+                <div class="glass-card p-6 rounded-xl border-l-4 border-l-blue-500">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-lg font-bold text-blue-400">시장 반응 요약</h3>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold border ${sentimentColor}">${escapeHtml(data.summary.sentiment)}</span>
+                    </div>
+                    <p class="text-gray-300 mb-4 font-light text-lg">"${escapeHtml(data.summary.text)}"</p>
+                    <div class="flex gap-2 flex-wrap">${keywordHtml}</div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="glass-card p-5 rounded-xl border border-red-500/20 bg-gradient-to-br from-red-900/10 to-transparent">
+                        <h4 class="text-gray-400 text-sm mb-2 uppercase tracking-wide font-bold"><i class="fas fa-check-circle text-red-500 mr-2"></i>로밍 선택 이유</h4>
+                        <p class="text-white font-medium text-lg leading-snug">${escapeHtml(data.comparison.roaming_advantage)}</p>
+                    </div>
+                    <div class="glass-card p-5 rounded-xl border border-gray-700 bg-gray-800/20">
+                        <h4 class="text-gray-400 text-sm mb-2 uppercase tracking-wide font-bold"><i class="fas fa-exclamation-circle text-gray-500 mr-2"></i>eSIM 이탈 요인</h4>
+                        <p class="text-gray-300 leading-snug">${escapeHtml(data.comparison.esim_painpoint)}</p>
+                    </div>
+                </div>
+
+                <div class="glass-card p-6 rounded-xl border border-orange-500/30 relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-24 h-24 bg-orange-500/20 rounded-full blur-xl"></div>
+                    <h3 class="text-lg font-bold text-orange-400 mb-4 relative z-10"><i class="fas fa-lightbulb mr-2"></i>핵심 인사이트</h3>
+                    <div class="space-y-4 relative z-10">
+                        <div>
+                            <p class="text-sm text-gray-400 mb-1">방어 가능한 강점</p>
+                            <p class="text-white text-lg font-medium">${escapeHtml(data.insight.strength)}</p>
+                        </div>
+                        <div class="bg-gradient-to-r from-orange-600/20 to-red-600/20 p-4 rounded-lg border border-orange-500/30">
+                            <p class="text-sm text-orange-300 mb-1">추천 메시지</p>
+                            <p class="text-xl font-bold text-white italic">"${escapeHtml(data.insight.marketing_copy)}"</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card p-6 rounded-xl border border-cyan-500/20">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-cyan-400"><i class="fas fa-comments mr-2"></i>대표 댓글 예시</h3>
+                        <span class="text-xs text-gray-500">반복 주제 기준 최대 3개</span>
+                    </div>
+                    <div class="space-y-3">${representativeCommentHtml}</div>
+                </div>
+
+                <div class="glass-card p-6 rounded-xl">
+                    <h3 class="text-lg font-bold text-purple-400 mb-4"><i class="fas fa-chess-knight mr-2"></i>전략 제언</h3>
+                    <ul class="space-y-3">${strategyHtml}</ul>
+                </div>
+
+                <div class="text-center py-6 border-t border-dashed border-white/10">
+                    <p class="text-sm text-gray-500 mb-2">CORE MISSION</p>
+                    <p class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-gray-400">${escapeHtml(data.mission)}</p>
+                </div>
+            `;
+        }
+
+        // Init
+        document.getElementById('youtubeApiKey').value = sessionStorage.getItem('youtubeApiKey') || '';
+        document.getElementById('a15tApiKey').value = sessionStorage.getItem('a15tApiKey') || '';
+
+        document.getElementById('youtubeApiKey').addEventListener('input', (e) => {
+            sessionStorage.setItem('youtubeApiKey', e.target.value);
+        });
+
+        document.getElementById('a15tApiKey').addEventListener('input', (e) => {
+            sessionStorage.setItem('a15tApiKey', e.target.value);
+        });
+
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleSearch();
+        });
+    </script>
+</body>
+
+</html>
+
