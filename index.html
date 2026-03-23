@@ -186,13 +186,7 @@
                 <div class="space-y-2">
                     <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">YouTube Data API
                         Key</label>
-                    <input type="password" id="youtubeApiKey" value=""
-                        class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none">
-                </div>
-                <div class="space-y-2">
-                    <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">A15T API Key</label>
-                    <input type="password" id="a15tApiKey" value=""
-                        placeholder="선택 사항: 서버 환경변수 미설정 시 필요"
+                    <input type="password" id="youtubeApiKey" value="AIzaSyATH9IF_5AVOvW9srMryGCimCwAQHU62_c"
                         class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none">
                 </div>
                 <div class="space-y-2">
@@ -219,7 +213,7 @@
                     </div>
                 </div>
             </div>
-            <p class="text-xs text-gray-600 mt-4 text-center">* 공개 배포용 기준으로 API Key는 저장되지 않으며 현재 브라우저 세션에서만 사용됩니다.</p>
+            <p class="text-xs text-gray-600 mt-4 text-center">* API Key는 현재 브라우저와 로컬 프록시 요청에 사용됩니다.</p>
         </div>
 
         <!-- Loader -->
@@ -282,12 +276,12 @@
         const CONFIG = {
             YOUTUBE_API_BASE: 'https://www.googleapis.com/youtube/v3',
             A15T_API_BASE: 'https://api.platform.a15t.com/v1',
+            A15T_API_KEY: 'sk-gapk-X47cXsM7Dn72AkSYmfAlFIruY-sGvKvC', // Hardcoded as requested
             MODEL: 'openai/gpt-4o-mini-2024-07-18', // Cost-effective premium model
             VIDEO_LIMIT: 12
         };
 
-        let youtubeApiKey = '';
-        let a15tApiKey = '';
+        let youtubeApiKey = 'AIzaSyATH9IF_5AVOvW9srMryGCimCwAQHU62_c';
         let currentVideos = [];
 
         // --- Core Functions ---
@@ -301,8 +295,6 @@
                 toggleConfig();
                 return showToast('YouTube API Key가 필요합니다.', 'error');
             }
-
-            a15tApiKey = document.getElementById('a15tApiKey').value.trim();
 
             showLoader(true);
             const grid = document.getElementById('resultsGrid');
@@ -516,7 +508,7 @@ All values in the JSON object must be written in Korean, except STOP/START label
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    apiKey: a15tApiKey,
+                    apiKey: CONFIG.A15T_API_KEY,
                     model: document.getElementById('modelSelect') ? document.getElementById('modelSelect').value : CONFIG.MODEL,
                     messages: [
                         { role: "system", content: "You are a professional Data Analyst. You output strictly valid JSON." },
@@ -736,17 +728,6 @@ All values in the JSON object must be written in Korean, except STOP/START label
         }
 
         // Init
-        document.getElementById('youtubeApiKey').value = sessionStorage.getItem('youtubeApiKey') || '';
-        document.getElementById('a15tApiKey').value = sessionStorage.getItem('a15tApiKey') || '';
-
-        document.getElementById('youtubeApiKey').addEventListener('input', (e) => {
-            sessionStorage.setItem('youtubeApiKey', e.target.value);
-        });
-
-        document.getElementById('a15tApiKey').addEventListener('input', (e) => {
-            sessionStorage.setItem('a15tApiKey', e.target.value);
-        });
-
         document.getElementById('searchInput').addEventListener('keypress', (e) => {
             if (e.key === 'Enter') handleSearch();
         });

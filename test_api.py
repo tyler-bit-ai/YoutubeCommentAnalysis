@@ -1,14 +1,10 @@
 
-import json
-import os
-import urllib.error
 import urllib.request
+import json
+import urllib.error
 
-API_KEY = os.getenv("A15T_API_KEY", "").strip()
-URL = os.getenv("A15T_API_URL", "https://api.platform.a15t.com/v1/chat/completions")
-
-if not API_KEY:
-    raise SystemExit("Set A15T_API_KEY before running this test.")
+API_KEY = "sk-gapk-X47cXsM7Dn72AkSYmfAlFIruY-sGvKvC"
+URL = "https://api.platform.a15t.com/v1/chat/completions"
 
 headers = {
     "Content-Type": "application/json",
