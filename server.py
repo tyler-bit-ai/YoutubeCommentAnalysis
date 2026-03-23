@@ -86,7 +86,7 @@ class ProxyHandler(http.server.SimpleHTTPRequestHandler):
 
 
 class ThreadedHTTPServer(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
+    daemon_threads = True
 
 
 def main():
@@ -95,8 +95,12 @@ def main():
     print("Open your browser and navigate to this URL to use the app.")
     print("Press Ctrl+C to stop.")
 
-    with ThreadedHTTPServer(("", PORT), ProxyHandler) as httpd:
-        httpd.serve_forever()
+    try:
+        with ThreadedHTTPServer(("", PORT), ProxyHandler) as httpd:
+            httpd.serve_forever()
+    except OSError as e:
+        print(f"Failed to start server on port {PORT}: {e}")
+        print("Another process may already be using this port. Stop the existing server and try again.")
 
 
 if __name__ == "__main__":
