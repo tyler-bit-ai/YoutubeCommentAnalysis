@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko" class="dark">
 
 <head>
@@ -174,6 +174,24 @@
                     분석 시작
                 </button>
             </div>
+            <div class="relative mt-4 flex flex-col gap-3 px-2 md:flex-row md:items-center md:justify-between">
+                <div class="flex items-center gap-3 text-sm text-gray-400">
+                    <span class="text-[11px] uppercase tracking-[0.3em] text-gray-500">Sort Mode</span>
+                    <div class="relative">
+                        <select id="sortModeSelect"
+                            class="appearance-none rounded-full border border-white/10 bg-black/30 py-2 pl-4 pr-10 text-sm font-medium text-white outline-none transition hover:border-red-500/40 focus:border-red-500">
+                            <option value="hybrid" selected>Hybrid 추천</option>
+                            <option value="relevance">Relevance</option>
+                            <option value="latest">Latest</option>
+                            <option value="views">Views</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-400">
+                            <i class="fas fa-chevron-down text-xs"></i>
+                        </div>
+                    </div>
+                </div>
+                <p id="sortModeHint" class="text-sm text-gray-500 md:text-right">기본 정렬은 Hybrid 추천입니다.</p>
+            </div>
         </div>
 
         <!-- Config Panel -->
@@ -262,7 +280,7 @@
             <div class="p-4 border-t border-white/5 bg-[#121215] flex justify-end">
                 <button onclick="closeModal()"
                     class="px-6 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 transition">
-                    ?リ린
+                    닫기
                 </button>
             </div>
         </div>
@@ -283,6 +301,14 @@
 
         let youtubeApiKey = 'AIzaSyATH9IF_5AVOvW9srMryGCimCwAQHU62_c';
         let currentVideos = [];
+        let currentSortMode = 'hybrid';
+        const SORT_CONFIG = {
+            hybridWeights: {
+                relevance: 0.55,
+                recency: 0.25,
+                views: 0.2
+            }
+        };
 
         // --- Core Functions ---
 
@@ -305,6 +331,11 @@
                 const searchData = await fetchYouTubeSearch(keyword);
                 if (!searchData.items?.length) throw new Error('검색 결과가 없습니다.');
 
+                const relevanceRankMap = {};
+                searchData.items.forEach((item, index) => {
+                    if (item.id?.videoId) relevanceRankMap[item.id.videoId] = index;
+                });
+
                 const videoIds = searchData.items.map(i => i.id.videoId).join(',');
                 const channelIds = [...new Set(searchData.items.map(i => i.snippet.channelId))].join(',');
 
@@ -322,6 +353,7 @@
                     const stats = v.statistics;
                     const subs = channelMap[v.snippet.channelId] || 1;
                     const views = parseInt(stats.viewCount || 0);
+                    const publishedTimestamp = new Date(v.snippet.publishedAt).getTime();
 
                     // Channel-relative reach rate, not a quality score.
                     const reachRate = subs > 0 ? (views / subs) * 100 : 0;
@@ -332,17 +364,19 @@
                         thumbnail: v.snippet.thumbnails.high.url || v.snippet.thumbnails.medium.url,
                         channel: v.snippet.channelTitle,
                         publishedAt: new Date(v.snippet.publishedAt).toLocaleDateString(),
+                        publishedTimestamp,
                         views,
                         subs,
                         comments: parseInt(stats.commentCount || 0),
-                        reachRate
+                        reachRate,
+                        originalRank: relevanceRankMap[v.id] ?? Number.MAX_SAFE_INTEGER,
+                        hybridScore: 0
                     };
                 });
 
                 // 4. Sort & Render
-                videos.sort((a, b) => b.reachRate - a.reachRate);
                 currentVideos = videos;
-                renderCards(videos);
+                applySortAndRender();
 
             } catch (e) {
                 console.error(e);
@@ -372,73 +406,7 @@
 
             try {
                 const comments = await fetchComments(videoId);
-                const commentsText = comments.length > 0
-                    ? comments.map((comment, index) => `${index + 1}. ${comment}`).join("\n")
-                    : '(댓글 없음)';
-
-                const prompt = `
-# Role: Strategic Consultant for Telecom Market Analysis
-You are a cold, critical strategic consultant analyzing the "SKT Roaming" market reality.
-Your goal is to dissect the market threat (e.g., eSIM, Pocket WiFi) and provide sharp, actionable strategies for the SKT Roaming Team.
-
-# Subject Video
-- Title: ${video.title}
-- Channel: ${video.channel}
-- Stats: ${formatNumber(video.views)} views, ${formatNumber(video.subs)} subscribers
-
-# User Comments Data
-${commentsText.slice(0, 3000)}
-
-# Analysis Principles
-1. Clearly separate roaming and substitutes such as eSIM.
-2. Focus on why customers leave, hesitate, or stay.
-3. Infer root causes such as price resistance, setup friction, speed, trust, and data limits.
-4. Propose strategies competitors cannot easily copy.
-5. Identify what to stop and what to start.
-
-# Representative Comment Rules
-1. Choose up to 3 comments that best represent repeated themes in the full comment set.
-2. Use original comment excerpts from the input, not rewritten summaries.
-3. Exclude spam, ultra-short reactions, duplicate meaning, and comments without business meaning.
-4. Add one short Korean explanation of why each selected comment is representative.
-
-# Output Rules
-Return PURE JSON only. No Markdown.
-All values in the JSON object must be written in Korean, except STOP/START labels.
-
-# JSON Structure Mapping
-{
-  "summary": {
-    "text": "댓글 전반에서 드러난 핵심 인식과 이탈 또는 선호 이유 요약",
-    "keywords": ["키워드1", "키워드2", "키워드3"],
-    "sentiment": "Negative"
-  },
-  "comparison": {
-    "roaming_advantage": "댓글 기준 로밍이 선택되는 핵심 가치 1가지",
-    "esim_painpoint": "댓글 기준 고객이 eSIM 등 대체재로 이동하는 주요 이유"
-  },
-  "insight": {
-    "strength": "대체재가 쉽게 복제하기 어려운 로밍의 실질 강점",
-    "marketing_copy": "고객이 바로 이해할 수 있는 마케팅 문구"
-  },
-  "strategy": [
-    { "category": "STOP", "action": "즉시 개선 또는 중단해야 할 결함" },
-    { "category": "START", "action": "공격적으로 강화해야 할 메시지 또는 실행" }
-  ],
-  "representative_comments": [
-    {
-      "comment": "여러 댓글을 대표하는 실제 댓글 원문",
-      "reason": "왜 이 댓글이 반복되는 의견을 대표하는지 한 줄 설명"
-    }
-  ],
-  "mission": "담당팀이 바로 실행할 한 줄 핵심 과제"
-}
-                `;
-
-                let resultText = await callA15tAPI(prompt);
-                resultText = resultText.replace(/```json/g, '').replace(/```/g, '').trim();
-
-                const analysisResult = normalizeAnalysisResult(JSON.parse(resultText));
+                const analysisResult = await analyzeComments(video, comments);
 
                 content.innerHTML = `
                     <div class="mb-8 p-6 rounded-2xl bg-white/5 border border-white/10">
@@ -446,7 +414,7 @@ All values in the JSON object must be written in Korean, except STOP/START label
                         <div class="flex gap-4 text-sm text-gray-400 flex-wrap">
                             <span><i class="fas fa-eye mr-1"></i> ${formatNumber(video.views)}</span>
                             <span><i class="fas fa-comment mr-1"></i> ${formatNumber(video.comments)}</span>
-                            <span title="조회수 ÷ 구독자수 × 100"><i class="fas fa-bullseye mr-1"></i> 조회 도달률 ${video.reachRate.toFixed(1)}%</span>
+                            <span title="조회수 ÷ 구독자수"><i class="fas fa-bullseye mr-1"></i> 구독자 대비 조회수 ${(video.reachRate / 100).toFixed(1)}배</span>
                         </div>
                     </div>
                     <div class="space-y-6">
@@ -486,19 +454,285 @@ All values in the JSON object must be written in Korean, except STOP/START label
             return await res.json();
         }
 
-        async function fetchComments(videoId) {
+        function normalizeCommentText(raw) {
+            return stripHtml(raw || '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        async function fetchReplies(parentId) {
+            const replies = [];
+            let pageToken = '';
+
             try {
-                const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/commentThreads?part=snippet&videoId=${videoId}&maxResults=40&order=relevance&key=${youtubeApiKey}`);
-                if (!res.ok) return [];
-                const data = await res.json();
-                return (data.items || [])
-                    .map(i => i.snippet.topLevelComment.snippet.textOriginal || i.snippet.topLevelComment.snippet.textDisplay || '')
-                    .map(stripHtml)
-                    .map(text => text.replace(/\s+/g, ' ').trim())
-                    .filter(text => text.length >= 8);
+                do {
+                    const pageTokenQuery = pageToken ? `&pageToken=${pageToken}` : '';
+                    const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/comments?part=snippet&parentId=${parentId}&maxResults=100${pageTokenQuery}&key=${youtubeApiKey}`);
+                    if (!res.ok) break;
+
+                    const data = await res.json();
+                    (data.items || []).forEach(item => {
+                        const text = normalizeCommentText(item.snippet?.textOriginal || item.snippet?.textDisplay || '');
+                        if (text.length >= 8) replies.push(text);
+                    });
+
+                    pageToken = data.nextPageToken || '';
+                } while (pageToken);
             } catch {
-                return [];
+                return replies;
             }
+
+            return replies;
+        }
+
+        async function fetchComments(videoId) {
+            const comments = [];
+            let pageToken = '';
+
+            try {
+                do {
+                    const pageTokenQuery = pageToken ? `&pageToken=${pageToken}` : '';
+                    const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/commentThreads?part=snippet,replies&videoId=${videoId}&maxResults=100&order=time${pageTokenQuery}&key=${youtubeApiKey}`);
+                    if (!res.ok) return comments;
+
+                    const data = await res.json();
+                    for (const item of data.items || []) {
+                        const topLevel = normalizeCommentText(
+                            item.snippet?.topLevelComment?.snippet?.textOriginal
+                            || item.snippet?.topLevelComment?.snippet?.textDisplay
+                            || ''
+                        );
+                        if (topLevel.length >= 8) comments.push(topLevel);
+
+                        const inlineReplies = (item.replies?.comments || [])
+                            .map(reply => normalizeCommentText(reply.snippet?.textOriginal || reply.snippet?.textDisplay || ''))
+                            .filter(text => text.length >= 8);
+                        comments.push(...inlineReplies);
+
+                        const parentId = item.snippet?.topLevelComment?.id;
+                        const totalReplyCount = item.snippet?.totalReplyCount || 0;
+                        if (parentId && totalReplyCount > inlineReplies.length) {
+                            const extraReplies = await fetchReplies(parentId);
+                            const dedupedReplies = extraReplies.filter(reply => !inlineReplies.includes(reply));
+                            comments.push(...dedupedReplies);
+                        }
+                    }
+
+                    pageToken = data.nextPageToken || '';
+                } while (pageToken);
+            } catch {
+                return comments;
+            }
+
+            return comments;
+        }
+
+        function buildCommentChunks(comments, maxChars = 12000, maxComments = 120) {
+            const chunks = [];
+            let currentChunk = [];
+            let currentChars = 0;
+
+            comments.forEach((comment, index) => {
+                const line = `${index + 1}. ${comment}`;
+                const nextChars = currentChars + line.length + 1;
+                if (currentChunk.length > 0 && (currentChunk.length >= maxComments || nextChars > maxChars)) {
+                    chunks.push(currentChunk);
+                    currentChunk = [];
+                    currentChars = 0;
+                }
+                currentChunk.push(line);
+                currentChars += line.length + 1;
+            });
+
+            if (currentChunk.length > 0) chunks.push(currentChunk);
+            return chunks;
+        }
+
+        function shuffleArray(values) {
+            const shuffled = [...values];
+            for (let index = shuffled.length - 1; index > 0; index -= 1) {
+                const randomIndex = Math.floor(Math.random() * (index + 1));
+                [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
+            }
+            return shuffled;
+        }
+
+        function selectCommentsForAnalysis(comments, limit = 50) {
+            if (comments.length <= limit) {
+                return {
+                    selectedComments: comments,
+                    samplingApplied: false
+                };
+            }
+
+            return {
+                selectedComments: shuffleArray(comments).slice(0, limit),
+                samplingApplied: true
+            };
+        }
+
+        function parseJsonResponse(resultText) {
+            const cleaned = String(resultText || '').replace(/```json/g, '').replace(/```/g, '').trim();
+            return JSON.parse(cleaned);
+        }
+
+        async function analyzeComments(video, comments) {
+            if (!comments.length) {
+                return normalizeAnalysisResult({
+                    summary: {
+                        text: '분석 가능한 댓글이 없어 인사이트를 생성하지 못했습니다.',
+                        keywords: [],
+                        sentiment: 'Neutral',
+                        total_comments_analyzed: 0,
+                        analysis_scope: '댓글 없음'
+                    },
+                    comparison: {
+                        roaming_advantage: '대표 장점을 찾지 못했습니다.',
+                        esim_painpoint: '대체재 이동 이유를 찾지 못했습니다.'
+                    },
+                    insight: {
+                        strength: '핵심 강점을 찾지 못했습니다.',
+                        weakness: '핵심 약점을 찾지 못했습니다.',
+                        balance: '긍정과 부정을 비교할 댓글이 부족합니다.',
+                        marketing_copy: '추천 문구를 생성하지 못했습니다.'
+                    },
+                    strategy: [],
+                    representative_comments: {
+                        positive: { comment: '없음', reason: '긍정 댓글이 없습니다.' },
+                        negative: { comment: '없음', reason: '부정 댓글이 없습니다.' }
+                    },
+                    mission: '댓글 수집 범위를 먼저 확보하세요.'
+                });
+            }
+
+            const { selectedComments, samplingApplied } = selectCommentsForAnalysis(comments, 50);
+            const chunks = buildCommentChunks(selectedComments);
+            const chunkAnalyses = [];
+
+            for (let index = 0; index < chunks.length; index += 1) {
+                const chunk = chunks[index];
+                const prompt = `
+# Role
+You are a strict Korean market analyst. Analyze only the comments provided in this chunk.
+
+# Subject Video
+- Title: ${video.title}
+- Channel: ${video.channel}
+
+# Chunk Info
+- Chunk: ${index + 1}/${chunks.length}
+- Comment Count: ${chunk.length}
+- Sampling: ${samplingApplied ? `전체 ${comments.length}개 중 무작위 50개 샘플` : `전체 ${comments.length}개 전수`}
+
+# Comments
+${chunk.join('\n')}
+
+# Instructions
+1. Judge sentiment from the actual comments only.
+2. Capture both positive and negative themes. Do not overstate positives.
+3. If negative comments dominate, reflect that clearly.
+4. Choose one positive and one negative representative comment only if they actually exist in this chunk.
+5. Use original comment excerpts from the input.
+6. Return PURE JSON only. No Markdown.
+7. All values must be written in Korean, except category labels such as STOP, START, KEEP.
+
+# JSON Schema
+{
+  "total_comments_analyzed": 120,
+  "sentiment_breakdown": {
+    "positive": 30,
+    "negative": 70,
+    "neutral": 20
+  },
+  "positive_themes": ["긍정 주제 1", "긍정 주제 2"],
+  "negative_themes": ["부정 주제 1", "부정 주제 2"],
+  "roaming_advantage": "댓글 기준 로밍 선택 이유",
+  "esim_painpoint": "댓글 기준 이탈 또는 대체재 이동 이유",
+  "strength": "댓글이 말하는 실질 강점",
+  "weakness": "댓글이 말하는 핵심 약점",
+  "positive_example": {
+    "comment": "실제 긍정 댓글 원문 또는 없음",
+    "reason": "대표성 설명 또는 긍정 댓글 없음"
+  },
+  "negative_example": {
+    "comment": "실제 부정 댓글 원문 또는 없음",
+    "reason": "대표성 설명 또는 부정 댓글 없음"
+  }
+}
+                `;
+
+                const result = await callA15tAPI(prompt);
+                chunkAnalyses.push(parseJsonResponse(result));
+            }
+
+            const synthesisPrompt = `
+# Role
+You are a cold, critical strategic consultant for the SKT Roaming Team.
+You must synthesize all chunk analyses into one balanced conclusion.
+
+# Subject Video
+- Title: ${video.title}
+- Channel: ${video.channel}
+- Stats: ${formatNumber(video.views)} views, ${formatNumber(video.subs)} subscribers
+
+# Overall Input
+- Total comments collected: ${comments.length}
+- Comments used for analysis: ${selectedComments.length}
+- Sampling applied: ${samplingApplied ? 'Yes' : 'No'}
+- Chunk count: ${chunkAnalyses.length}
+
+# Chunk Analyses JSON
+${JSON.stringify(chunkAnalyses, null, 2)}
+
+# Rules
+1. This result must reflect the chunk analyses proportionally.
+2. Do not bias toward positive messaging.
+3. If negative comments are more common, the summary sentiment and insight must state that clearly.
+4. Show both positive and negative representative comments. If one side is missing, use "없음".
+5. Strategic Insight must include both defensible strength and real weakness based on comments.
+6. Return PURE JSON only. No Markdown.
+7. All values must be written in Korean, except STOP/START/KEEP labels.
+
+# JSON Structure Mapping
+{
+  "summary": {
+    "text": "전체 댓글 기반 핵심 요약",
+    "keywords": ["키워드1", "키워드2", "키워드3"],
+    "sentiment": "Negative",
+    "total_comments_analyzed": 50,
+    "analysis_scope": "수집된 댓글 중 무작위 50개 샘플(상위 댓글 + 답글) 기준"
+  },
+  "comparison": {
+    "roaming_advantage": "댓글 기준 로밍이 선택되는 핵심 가치",
+    "esim_painpoint": "댓글 기준 고객 불만 또는 대체재 이동 이유"
+  },
+  "insight": {
+    "strength": "댓글 기준 실질 강점",
+    "weakness": "댓글 기준 핵심 약점",
+    "balance": "긍정과 부정을 함께 본 균형 잡힌 해석",
+    "marketing_copy": "댓글 현실을 왜곡하지 않는 수준의 메시지"
+  },
+  "strategy": [
+    { "category": "STOP", "action": "즉시 개선 또는 중단해야 할 결함" },
+    { "category": "START", "action": "새로 강화해야 할 실행" },
+    { "category": "KEEP", "action": "지켜야 할 강점" }
+  ],
+  "representative_comments": {
+    "positive": {
+      "comment": "긍정 대표 댓글 원문 또는 없음",
+      "reason": "대표성 설명"
+    },
+    "negative": {
+      "comment": "부정 대표 댓글 원문 또는 없음",
+      "reason": "대표성 설명"
+    }
+  },
+  "mission": "담당팀이 바로 실행할 한 줄 핵심 과제"
+}
+            `;
+
+            const finalResult = await callA15tAPI(synthesisPrompt);
+            return normalizeAnalysisResult(parseJsonResponse(finalResult));
         }
 
         async function callA15tAPI(userPrompt) {
@@ -531,6 +765,7 @@ All values in the JSON object must be written in Korean, except STOP/START label
 
         function renderCards(videos) {
             const grid = document.getElementById('resultsGrid');
+            grid.innerHTML = '';
             videos.forEach(v => {
                 const el = document.createElement('div');
                 el.className = 'glass-card rounded-xl overflow-hidden group cursor-pointer';
@@ -554,7 +789,7 @@ All values in the JSON object must be written in Korean, except STOP/START label
                         <div class="flex items-center justify-between border-t border-white/5 pt-4">
                             <div class="flex items-center gap-3 text-sm text-gray-400">
                                 <span><i class="far fa-comment-dots"></i> ${formatNumber(v.comments)}</span>
-                                <span class="${v.reachRate > 100 ? 'text-green-400' : 'text-gray-500'} font-medium" title="조회수 ÷ 구독자수 × 100">조회 도달률 ${v.reachRate.toFixed(1)}%</span>
+                                <span class="${v.reachRate > 100 ? 'text-green-400' : 'text-gray-500'} font-medium" title="조회수 ÷ 구독자수">구독자 대비 조회수 ${(v.reachRate / 100).toFixed(1)}배</span>
                             </div>
                             <button class="bg-white/10 hover:bg-red-600 hover:text-white text-gray-300 w-8 h-8 rounded-full flex items-center justify-center transition">
                                 <i class="fas fa-arrow-right"></i>
@@ -566,10 +801,93 @@ All values in the JSON object must be written in Korean, except STOP/START label
             });
         }
 
+        function getSortModeLabel(mode) {
+            return {
+                hybrid: 'Hybrid 추천',
+                relevance: 'Relevance',
+                latest: 'Latest',
+                views: 'Views'
+            }[mode] || 'Hybrid 추천';
+        }
+
+        function updateSortHint(videos = currentVideos) {
+            const hint = document.getElementById('sortModeHint');
+            const label = getSortModeLabel(currentSortMode);
+            if (!hint) return;
+            if (!videos.length) {
+                hint.textContent = `기본 정렬은 ${label}입니다.`;
+                return;
+            }
+
+            const message = currentSortMode === 'hybrid'
+                ? 'relevance를 중심으로 최신성과 조회수를 함께 반영합니다.'
+                : currentSortMode === 'relevance'
+                    ? 'YouTube 검색 relevance 원순서를 그대로 유지합니다.'
+                    : currentSortMode === 'latest'
+                        ? '게시일이 최신인 영상부터 표시합니다.'
+                        : '조회수가 높은 영상부터 표시합니다.';
+            hint.textContent = `${label}: ${message}`;
+        }
+
+        function normalizeScores(values) {
+            if (!values.length) return [];
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            if (min === max) return values.map(() => 1);
+            return values.map(value => (value - min) / (max - min));
+        }
+
+        function enrichSortScores(videos) {
+            if (!videos.length) return videos;
+
+            const relevanceBase = videos.map(video => -video.originalRank);
+            const recencyBase = videos.map(video => Number.isFinite(video.publishedTimestamp) ? video.publishedTimestamp : 0);
+            const viewBase = videos.map(video => Math.log10((video.views || 0) + 1));
+
+            const relevanceScores = normalizeScores(relevanceBase);
+            const recencyScores = normalizeScores(recencyBase);
+            const viewScores = normalizeScores(viewBase);
+
+            return videos.map((video, index) => {
+                const hybridScore =
+                    relevanceScores[index] * SORT_CONFIG.hybridWeights.relevance +
+                    recencyScores[index] * SORT_CONFIG.hybridWeights.recency +
+                    viewScores[index] * SORT_CONFIG.hybridWeights.views;
+
+                return {
+                    ...video,
+                    relevanceScore: relevanceScores[index],
+                    recencyScore: recencyScores[index],
+                    viewScore: viewScores[index],
+                    hybridScore
+                };
+            });
+        }
+
+        function sortVideos(videos, mode = currentSortMode) {
+            const scoredVideos = enrichSortScores(videos);
+            const sortedVideos = [...scoredVideos];
+
+            sortedVideos.sort((a, b) => {
+                if (mode === 'relevance') return a.originalRank - b.originalRank;
+                if (mode === 'latest') return (b.publishedTimestamp - a.publishedTimestamp) || (a.originalRank - b.originalRank);
+                if (mode === 'views') return (b.views - a.views) || (a.originalRank - b.originalRank);
+                return (b.hybridScore - a.hybridScore) || (a.originalRank - b.originalRank);
+            });
+
+            return sortedVideos;
+        }
+
+        function applySortAndRender() {
+            const sortedVideos = sortVideos(currentVideos, currentSortMode);
+            currentVideos = sortedVideos;
+            renderCards(sortedVideos);
+            updateSortHint(sortedVideos);
+        }
+
         function toggleConfig() {
             document.getElementById('configPanel').classList.toggle('hidden');
         }
-
         function closeModal() {
             document.getElementById('aiModal').classList.add('hidden');
         }
@@ -594,21 +912,30 @@ All values in the JSON object must be written in Korean, except STOP/START label
         }
 
         function normalizeAnalysisResult(data) {
-            const representativeComments = Array.isArray(data.representative_comments)
-                ? data.representative_comments
-                    .map(item => ({
-                        comment: typeof item?.comment === 'string' ? item.comment.trim() : '',
-                        reason: typeof item?.reason === 'string' ? item.reason.trim() : ''
-                    }))
-                    .filter(item => item.comment)
-                    .slice(0, 3)
-                : [];
+            const positiveComment = {
+                comment: typeof data.representative_comments?.positive?.comment === 'string' && data.representative_comments.positive.comment.trim()
+                    ? data.representative_comments.positive.comment.trim()
+                    : '없음',
+                reason: typeof data.representative_comments?.positive?.reason === 'string' && data.representative_comments.positive.reason.trim()
+                    ? data.representative_comments.positive.reason.trim()
+                    : '긍정 댓글이 없습니다.'
+            };
+            const negativeComment = {
+                comment: typeof data.representative_comments?.negative?.comment === 'string' && data.representative_comments.negative.comment.trim()
+                    ? data.representative_comments.negative.comment.trim()
+                    : '없음',
+                reason: typeof data.representative_comments?.negative?.reason === 'string' && data.representative_comments.negative.reason.trim()
+                    ? data.representative_comments.negative.reason.trim()
+                    : '부정 댓글이 없습니다.'
+            };
 
             return {
                 summary: {
                     text: data.summary?.text || '댓글 기반 요약을 생성하지 못했습니다.',
                     keywords: Array.isArray(data.summary?.keywords) ? data.summary.keywords.slice(0, 5) : [],
-                    sentiment: data.summary?.sentiment || 'Neutral'
+                    sentiment: data.summary?.sentiment || 'Neutral',
+                    total_comments_analyzed: Number(data.summary?.total_comments_analyzed) || 0,
+                    analysis_scope: data.summary?.analysis_scope || '수집된 댓글 기준'
                 },
                 comparison: {
                     roaming_advantage: data.comparison?.roaming_advantage || '대표 장점을 찾지 못했습니다.',
@@ -616,10 +943,15 @@ All values in the JSON object must be written in Korean, except STOP/START label
                 },
                 insight: {
                     strength: data.insight?.strength || '핵심 강점을 찾지 못했습니다.',
+                    weakness: data.insight?.weakness || '핵심 약점을 찾지 못했습니다.',
+                    balance: data.insight?.balance || '긍정과 부정을 함께 해석한 균형 잡힌 인사이트를 생성하지 못했습니다.',
                     marketing_copy: data.insight?.marketing_copy || '추천 문구를 생성하지 못했습니다.'
                 },
                 strategy: Array.isArray(data.strategy) ? data.strategy : [],
-                representative_comments: representativeComments,
+                representative_comments: {
+                    positive: positiveComment,
+                    negative: negativeComment
+                },
                 mission: data.mission || '핵심 과제를 생성하지 못했습니다.'
             };
         }
@@ -658,18 +990,24 @@ All values in the JSON object must be written in Korean, except STOP/START label
                 `).join('')
                 : '<li class="p-3 rounded-lg bg-white/5 text-gray-400">전략 제안을 생성하지 못했습니다.</li>';
 
-            const representativeCommentHtml = data.representative_comments.length > 0
-                ? data.representative_comments.map(item => `
-                    <div class="rounded-xl border border-white/10 bg-white/5 p-4">
-                        <p class="text-gray-100 leading-relaxed">"${escapeHtml(item.comment)}"</p>
-                        <p class="mt-2 text-sm text-cyan-200">${escapeHtml(item.reason || '반복적으로 등장하는 의견을 대표하는 댓글입니다.')}</p>
+            const representativeCommentHtml = `
+                <div class="rounded-xl border border-green-500/20 bg-green-500/5 p-4">
+                    <div class="mb-2 flex items-center gap-2 text-sm font-bold text-green-300">
+                        <i class="fas fa-thumbs-up"></i>
+                        <span>긍정 대표 댓글</span>
                     </div>
-                `).join('')
-                : `
-                    <div class="rounded-xl border border-dashed border-white/10 bg-white/5 p-4 text-sm text-gray-400">
-                        대표 댓글을 추출할 만큼 의미 있는 댓글 데이터가 부족합니다.
+                    <p class="text-gray-100 leading-relaxed">"${escapeHtml(data.representative_comments.positive.comment)}"</p>
+                    <p class="mt-2 text-sm text-green-200">${escapeHtml(data.representative_comments.positive.reason)}</p>
+                </div>
+                <div class="rounded-xl border border-red-500/20 bg-red-500/5 p-4">
+                    <div class="mb-2 flex items-center gap-2 text-sm font-bold text-red-300">
+                        <i class="fas fa-thumbs-down"></i>
+                        <span>부정 대표 댓글</span>
                     </div>
-                `;
+                    <p class="text-gray-100 leading-relaxed">"${escapeHtml(data.representative_comments.negative.comment)}"</p>
+                    <p class="mt-2 text-sm text-red-200">${escapeHtml(data.representative_comments.negative.reason)}</p>
+                </div>
+            `;
 
             return `
                 <div class="glass-card p-6 rounded-xl border-l-4 border-l-blue-500">
@@ -678,6 +1016,10 @@ All values in the JSON object must be written in Korean, except STOP/START label
                         <span class="px-3 py-1 rounded-full text-xs font-bold border ${sentimentColor}">${escapeHtml(data.summary.sentiment)}</span>
                     </div>
                     <p class="text-gray-300 mb-4 font-light text-lg">"${escapeHtml(data.summary.text)}"</p>
+                    <div class="mb-4 flex gap-2 flex-wrap text-xs text-gray-400">
+                        <span class="rounded-full border border-white/10 px-3 py-1">분석 댓글 수 ${formatNumber(data.summary.total_comments_analyzed || 0)}</span>
+                        <span class="rounded-full border border-white/10 px-3 py-1">${escapeHtml(data.summary.analysis_scope)}</span>
+                    </div>
                     <div class="flex gap-2 flex-wrap">${keywordHtml}</div>
                 </div>
 
@@ -700,6 +1042,14 @@ All values in the JSON object must be written in Korean, except STOP/START label
                             <p class="text-sm text-gray-400 mb-1">방어 가능한 강점</p>
                             <p class="text-white text-lg font-medium">${escapeHtml(data.insight.strength)}</p>
                         </div>
+                        <div>
+                            <p class="text-sm text-gray-400 mb-1">실제 약점 및 리스크</p>
+                            <p class="text-red-200 text-lg font-medium">${escapeHtml(data.insight.weakness)}</p>
+                        </div>
+                        <div class="rounded-lg border border-white/10 bg-white/5 p-4">
+                            <p class="text-sm text-gray-400 mb-1">균형 해석</p>
+                            <p class="text-gray-200 leading-relaxed">${escapeHtml(data.insight.balance)}</p>
+                        </div>
                         <div class="bg-gradient-to-r from-orange-600/20 to-red-600/20 p-4 rounded-lg border border-orange-500/30">
                             <p class="text-sm text-orange-300 mb-1">추천 메시지</p>
                             <p class="text-xl font-bold text-white italic">"${escapeHtml(data.insight.marketing_copy)}"</p>
@@ -710,7 +1060,7 @@ All values in the JSON object must be written in Korean, except STOP/START label
                 <div class="glass-card p-6 rounded-xl border border-cyan-500/20">
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-lg font-bold text-cyan-400"><i class="fas fa-comments mr-2"></i>대표 댓글 예시</h3>
-                        <span class="text-xs text-gray-500">반복 주제 기준 최대 3개</span>
+                        <span class="text-xs text-gray-500">긍정/부정 각각 1개</span>
                     </div>
                     <div class="space-y-3">${representativeCommentHtml}</div>
                 </div>
@@ -731,8 +1081,14 @@ All values in the JSON object must be written in Korean, except STOP/START label
         document.getElementById('searchInput').addEventListener('keypress', (e) => {
             if (e.key === 'Enter') handleSearch();
         });
+        document.getElementById('sortModeSelect').addEventListener('change', (e) => {
+            currentSortMode = e.target.value;
+            applySortAndRender();
+        });
+        updateSortHint();
     </script>
 </body>
 
 </html>
+
 
