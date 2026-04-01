@@ -1,10 +1,30 @@
-
 import urllib.request
 import json
 import urllib.error
+import os
 
-API_KEY = "sk-gapk-X47cXsM7Dn72AkSYmfAlFIruY-sGvKvC"
 URL = "https://api.platform.a15t.com/v1/chat/completions"
+
+
+def load_env_file():
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+    if not os.path.exists(env_path):
+        return
+
+    with open(env_path, 'r', encoding='utf-8') as env_file:
+        for raw_line in env_file:
+            line = raw_line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+
+load_env_file()
+API_KEY = os.environ.get("A15T_API_KEY", "").strip()
+
+if not API_KEY:
+    raise RuntimeError("A15T_API_KEY가 .env 또는 환경변수에 설정되어 있어야 합니다.")
 
 headers = {
     "Content-Type": "application/json",
