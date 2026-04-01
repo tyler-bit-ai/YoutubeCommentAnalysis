@@ -203,9 +203,10 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="space-y-2">
                     <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">YouTube Data API
-                        Key</label>
-                    <input type="password" id="youtubeApiKey" value="AIzaSyATH9IF_5AVOvW9srMryGCimCwAQHU62_c"
-                        class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none">
+                        Key (.env)</label>
+                    <input type="password" id="youtubeApiKey" value=""
+                        class="w-full bg-black/30 border border-white/10 rounded-lg p-3 text-white focus:border-red-500 focus:ring-1 focus:ring-red-500 transition outline-none"
+                        placeholder=".env에서 로드됩니다" readonly>
                 </div>
                 <div class="space-y-2">
                     <label class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Analysis Model</label>
@@ -231,7 +232,7 @@
                     </div>
                 </div>
             </div>
-            <p class="text-xs text-gray-600 mt-4 text-center">* API Key는 현재 브라우저와 로컬 프록시 요청에 사용됩니다.</p>
+            <p class="text-xs text-gray-600 mt-4 text-center">* API Key는 .env에서 로드되며 브라우저에 직접 저장하지 않습니다.</p>
         </div>
 
         <!-- Loader -->
@@ -292,16 +293,16 @@
     <script>
         // CONFIGURATION
         const CONFIG = {
-            YOUTUBE_API_BASE: 'https://www.googleapis.com/youtube/v3',
-            A15T_API_BASE: 'https://api.platform.a15t.com/v1',
-            A15T_API_KEY: 'sk-gapk-X47cXsM7Dn72AkSYmfAlFIruY-sGvKvC', // Hardcoded as requested
             MODEL: 'openai/gpt-4o-mini-2024-07-18', // Cost-effective premium model
             VIDEO_LIMIT: 12
         };
 
-        let youtubeApiKey = 'AIzaSyATH9IF_5AVOvW9srMryGCimCwAQHU62_c';
         let currentVideos = [];
         let currentSortMode = 'hybrid';
+        let runtimeConfig = {
+            youtubeConfigured: false,
+            a15tConfigured: false
+        };
         const SORT_CONFIG = {
             hybridWeights: {
                 relevance: 0.55,
@@ -316,10 +317,9 @@
             const keyword = document.getElementById('searchInput').value.trim();
             if (!keyword) return showToast('검색어를 입력해 주세요.', 'warning');
 
-            youtubeApiKey = document.getElementById('youtubeApiKey').value.trim();
-            if (!youtubeApiKey) {
+            if (!runtimeConfig.youtubeConfigured) {
                 toggleConfig();
-                return showToast('YouTube API Key가 필요합니다.', 'error');
+                return showToast('.env에 YouTube API Key가 필요합니다.', 'error');
             }
 
             showLoader(true);
@@ -437,21 +437,57 @@
 
         // --- Low Level APIs ---
 
-        // ... (API functions remain unchanged)
-        async function fetchYouTubeSearch(q) {
-            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/search?part=snippet&q=${encodeURIComponent(q)}&type=video&maxResults=${CONFIG.VIDEO_LIMIT}&order=relevance&key=${youtubeApiKey}`);
-            if (!res.ok) throw new Error('YouTube Search Failed');
+        async function fetchRuntimeConfig() {
+            const res = await fetch('/api/config');
+            if (!res.ok) throw new Error('설정 정보를 불러오지 못했습니다.');
+            runtimeConfig = await res.json();
+
+            const youtubeInput = document.getElementById('youtubeApiKey');
+            if (youtubeInput) {
+                youtubeInput.value = runtimeConfig.youtubeConfigured ? 'Configured via .env' : '';
+            }
+
+            if (!runtimeConfig.a15tConfigured) {
+                showToast('.env에 A15T_API_KEY를 넣어야 분석이 동작합니다.', 'warning');
+            }
+        }
+
+        async function fetchYouTube(endpoint, params) {
+            const query = new URLSearchParams(params);
+            const res = await fetch(`/api/youtube/${endpoint}?${query.toString()}`);
+            if (!res.ok) {
+                let message = `YouTube API Error: ${res.status}`;
+                try {
+                    const err = await res.json();
+                    message = err.error?.message || message;
+                } catch {}
+                throw new Error(message);
+            }
             return await res.json();
+        }
+
+        async function fetchYouTubeSearch(q) {
+            return await fetchYouTube('search', {
+                part: 'snippet',
+                q,
+                type: 'video',
+                maxResults: CONFIG.VIDEO_LIMIT,
+                order: 'relevance'
+            });
         }
 
         async function fetchVideoDetails(ids) {
-            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/videos?part=snippet,statistics&id=${ids}&key=${youtubeApiKey}`);
-            return await res.json();
+            return await fetchYouTube('videos', {
+                part: 'snippet,statistics',
+                id: ids
+            });
         }
 
         async function fetchChannelDetails(ids) {
-            const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/channels?part=statistics&id=${ids}&key=${youtubeApiKey}`);
-            return await res.json();
+            return await fetchYouTube('channels', {
+                part: 'statistics',
+                id: ids
+            });
         }
 
         function normalizeCommentText(raw) {
@@ -466,11 +502,12 @@
 
             try {
                 do {
-                    const pageTokenQuery = pageToken ? `&pageToken=${pageToken}` : '';
-                    const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/comments?part=snippet&parentId=${parentId}&maxResults=100${pageTokenQuery}&key=${youtubeApiKey}`);
-                    if (!res.ok) break;
-
-                    const data = await res.json();
+                    const data = await fetchYouTube('comments', {
+                        part: 'snippet',
+                        parentId,
+                        maxResults: 100,
+                        ...(pageToken ? { pageToken } : {})
+                    });
                     (data.items || []).forEach(item => {
                         const text = normalizeCommentText(item.snippet?.textOriginal || item.snippet?.textDisplay || '');
                         if (text.length >= 8) replies.push(text);
@@ -491,11 +528,13 @@
 
             try {
                 do {
-                    const pageTokenQuery = pageToken ? `&pageToken=${pageToken}` : '';
-                    const res = await fetch(`${CONFIG.YOUTUBE_API_BASE}/commentThreads?part=snippet,replies&videoId=${videoId}&maxResults=100&order=time${pageTokenQuery}&key=${youtubeApiKey}`);
-                    if (!res.ok) return comments;
-
-                    const data = await res.json();
+                    const data = await fetchYouTube('commentThreads', {
+                        part: 'snippet,replies',
+                        videoId,
+                        maxResults: 100,
+                        order: 'time',
+                        ...(pageToken ? { pageToken } : {})
+                    });
                     for (const item of data.items || []) {
                         const topLevel = normalizeCommentText(
                             item.snippet?.topLevelComment?.snippet?.textOriginal
@@ -742,7 +781,6 @@ ${JSON.stringify(chunkAnalyses, null, 2)}
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    apiKey: CONFIG.A15T_API_KEY,
                     model: document.getElementById('modelSelect') ? document.getElementById('modelSelect').value : CONFIG.MODEL,
                     messages: [
                         { role: "system", content: "You are a professional Data Analyst. You output strictly valid JSON." },
@@ -1084,6 +1122,10 @@ ${JSON.stringify(chunkAnalyses, null, 2)}
         document.getElementById('sortModeSelect').addEventListener('change', (e) => {
             currentSortMode = e.target.value;
             applySortAndRender();
+        });
+        fetchRuntimeConfig().catch((error) => {
+            console.error(error);
+            showToast(error.message, 'error');
         });
         updateSortHint();
     </script>
